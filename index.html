@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>薪水小偷</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#11132a;color:#fbf6e8;font:16px/1.5 system-ui,sans-serif}
+main{width:min(92%,850px);margin:6vh auto}header{margin-bottom:26px}h1{font-size:clamp(42px,9vw,80px);line-height:1;margin:0;color:#ffda78;letter-spacing:-.05em}
+header p,small,label{color:#cecde2}.panel{background:#212443;border:1px solid #393d65;border-radius:24px;padding:clamp(18px,4vw,32px)}
+.fields,.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label{display:grid;gap:5px}input,button{font:inherit;border:0;border-radius:9px;padding:9px 12px}input{width:100%;background:#13162e;color:white;border:1px solid #505580}
+.stats{margin:24px 0}.stats strong{display:block;color:#ffda78;font-size:clamp(15px,3vw,25px);overflow-wrap:anywhere}
+.stage{position:relative;display:flex;align-items:center;justify-content:space-between;padding:0 6%;height:120px;background:#191c37;border-radius:18px;overflow:hidden}
+.icon{font-size:clamp(30px,8vw,58px);display:block}.endpoint{text-align:center;z-index:1}.coin{position:absolute;left:22%;top:38%;font-size:25px;opacity:0}
+.running .coin{animation:fly 1.45s linear infinite}.coin:nth-of-type(2){animation-delay:.47s}.coin:nth-of-type(3){animation-delay:.94s}
+@keyframes fly{0%{left:22%;opacity:0;transform:translateY(0) rotate(0)}20%{opacity:1}55%{transform:translateY(-36px) rotate(160deg)}90%{opacity:1}100%{left:74%;opacity:0;transform:translateY(0) rotate(360deg)}}
+.counter{text-align:center;margin:20px 0}.counter output{display:block;color:#ffda78;font-size:clamp(28px,7vw,58px);font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}button{background:#ffda78;color:#20203b;font-weight:700;cursor:pointer}button+button{background:#383e65;color:white}button:disabled{opacity:.45;cursor:default}progress{width:100%;accent-color:#ffda78}footer{margin-top:12px;color:#cecde2;font-size:14px}
+@media(prefers-reduced-motion:reduce){.running .coin{animation:none}}
+</style></head>
+<body><main><header><h1>薪水小偷</h1><p>每上班一秒，看看有多少薪水從老闆口袋進帳。</p></header>
+<section class="panel">
+<div class="fields">
+<label>月薪（NT$）<input id="salary" type="number" min="0" max="1000000000" step="any" value="50000" required></label>
+<label>每月工作天<input id="days" type="number" min="1" max="31" value="22" required></label>
+<label>每天工時<input id="hours" type="number" min="0.25" max="24" step="any" value="8" required></label>
+</div>
+<div class="stats"><div><small>每工作日</small><strong id="daily"></strong></div><div><small>每小時</small><strong id="hourly"></strong></div><div><small>每秒</small><strong id="second"></strong></div></div>
+<div class="stage" id="stage"><div class="endpoint"><span class="icon" aria-hidden="true">💼</span>老闆口袋</div><div class="endpoint"><span class="icon" aria-hidden="true">👛</span>我的錢包</div><span class="coin" aria-hidden="true">🪙</span><span class="coin" aria-hidden="true">🪙</span><span class="coin" aria-hidden="true">🪙</span></div>
+<div class="counter"><small>今日模擬進帳</small><output id="earned" aria-live="off"></output><small id="elapsed"></small><progress id="progress" aria-label="工作時間進度"></progress></div>
+<div class="controls"><button id="toggle">開始計時</button><button id="preview">8 秒看完一天</button><button id="reset">歸零</button></div>
+</section><footer>日薪估算＝月薪 ÷ 每月工作天。金額以新台幣顯示，依輸入的工時計算。</footer></main>
+<script>
+const byId = id => document.getElementById(id)
+const fields = ['salary', 'days', 'hours'].map(byId)
+const money = new Intl.NumberFormat('zh-TW', {style:'currency', currency:'TWD', minimumFractionDigits:2})
+const precise = new Intl.NumberFormat('zh-TW', {style:'currency', currency:'TWD', minimumFractionDigits:4})
+let elapsed = 0, previous = 0, frame = 0, running = false, speed = 1
+function settings() {
+  const [salary, days, hours] = fields.map(field => field.valueAsNumber)
+  return {daily: salary / days, seconds: hours * 3600}
+}
+function draw() {
+  const valid = fields.every(field => field.validity.valid)
+  const {daily, seconds} = settings()
+  byId('daily').textContent = valid ? money.format(daily) : '—'
+  byId('hourly').textContent = valid ? money.format(daily * 3600 / seconds) : '—'
+  byId('second').textContent = valid ? precise.format(daily / seconds) : '—'
+  byId('earned').textContent = valid ? money.format(daily * elapsed / seconds) : '—'
+  byId('elapsed').textContent = '累積工時 ' + Math.floor(elapsed / 3600) + ' 小時 ' + Math.floor(elapsed / 60) % 60 + ' 分 ' + Math.floor(elapsed) % 60 + ' 秒'
+  byId('progress').value = valid ? elapsed / seconds : 0
+  byId('toggle').disabled = !valid
+  byId('preview').disabled = !valid
+  byId('toggle').textContent = running ? '暫停' : elapsed > 0 && elapsed < seconds ? '繼續計時' : '開始計時'
+  byId('stage').classList.toggle('running', running)
+}
+function stop() {
+  running = false
+  cancelAnimationFrame(frame)
+  draw()
+}
+function tick(now) {
+  const {seconds} = settings()
+  elapsed = Math.min(seconds, elapsed + (now - previous) * speed / 1000)
+  previous = now
+  if (elapsed >= seconds) return stop()
+  draw()
+  frame = requestAnimationFrame(tick)
+}
+function start(multiplier) {
+  speed = multiplier
+  previous = performance.now()
+  running = true
+  draw()
+  frame = requestAnimationFrame(tick)
+}
+byId('toggle').onclick = () => {
+  if (running) return stop()
+  if (elapsed >= settings().seconds) elapsed = 0
+  start(1)
+}
+byId('preview').onclick = () => {
+  stop()
+  elapsed = 0
+  start(settings().seconds / 8)
+}
+byId('reset').onclick = () => { elapsed = 0; stop() }
+fields.forEach(field => field.addEventListener('input', () => {
+  if (fields.every(input => input.validity.valid)) elapsed = Math.min(elapsed, settings().seconds)
+  stop()
+}))
+draw()
+</script></body></html>
